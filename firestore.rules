@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    function isSignedIn() { return request.auth != null; }
+    
+    // UI Admin Login uses Anonymous Auth after PIN verification. 
+    function isAdmin() { 
+       return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous'; 
+    }
+
+    function isLeader() {
+      // Assuming members who sign in with Google check if they are leaders
+      return isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'leader');
+    }
+    
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['participants', 'participantDetails', 'type', 'updatedAt']) 
+        && data.participants is list
+        && (data.participants.size() >= 2 || data.name == 'Tech Team')
+        && (data.participants.size() > 0 ? data.participants[0] is string : true)
+        && data.participants.size() <= 200
+        && data.type in ['direct', 'group']
+        && (data.type == 'group' ? (data.name is string && data.name.size() <= 100) : true)
+        && data.participantDetails is map
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn(); // needed for searching
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if (isSignedIn() && request.auth.uid == userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      function isValidAnnouncement(data) {
+         return data.keys().hasAll(['authorId', 'authorName', 'text', 'createdAt'])
+            && data.authorId is string && data.authorId.size() <= 128
+            && data.authorName is string && data.authorName.size() <= 200
+            && data.text is string && data.text.size() <= 4000
+            && data.createdAt is timestamp;
+      }
+      allow read: if isSignedIn();
+      allow create: if isLeader() && incoming().authorId == request.auth.uid && incoming().createdAt == request.time && isValidAnnouncement(incoming());
+      allow update: if isLeader() && existing().authorId == request.auth.uid;
+      allow delete: if isLeader(); // Any leader can delete any announcement
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn() && (conversationId == 'tech_team_global' || request.auth.uid in resource.data.participants);
+      allow create: if isSignedIn() 
+        && isValidId(conversationId)
+        && (conversationId == 'tech_team_global' || request.auth.uid in incoming().participants)
+        && isValidConversation(incoming());
+      
+      // Allow updating updatedAt, name, participants, participantDetails, and lastMessage
+      allow update: if isSignedIn() 
+        && (conversationId == 'tech_team_global' || request.auth.uid in existing().participants)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt', 'name', 'participants', 'participantDetails', 'lastMessage'])
+        && incoming().updatedAt is timestamp;
+      
+      // Leaders can delete group chats they are in
+      allow delete: if isLeader() && request.auth.uid in existing().participants;
+
+      match /messages/{messageId} {
+        function isValidMessage(data) {
+          return data.keys().hasAll(['senderId', 'senderName', 'text', 'createdAt'])
+            && data.senderId is string && data.senderId.size() <= 128
+            && data.senderName is string && data.senderName.size() <= 200
+            && data.text is string && data.text.size() <= 2000
+            && data.createdAt is timestamp;
+        }
+
+        allow read: if isSignedIn() 
+          && (conversationId == 'tech_team_global' || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants);
+        
+        allow create: if isSignedIn() 
+          && isValidId(messageId)
+          && (conversationId == 'tech_team_global' || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants)
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && isValidMessage(incoming());
+          
+        allow delete: if isLeader() && (conversationId == 'tech_team_global' || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants);
+      }
+    }
+  }
+}

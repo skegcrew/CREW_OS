@@ -1,0 +1,6 @@
+{
+  "name": "Crew_OS",
+  "description": "A management hub for backstage entertainment teams and technicians, integrating with Google Sheets and Drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

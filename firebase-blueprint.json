@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A private chat between two or more users",
+      "type": "object",
+      "properties": {
+        "participants": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Array of participant UIDs"
+        },
+        "participantDetails": {
+          "type": "object",
+          "description": "Map of UID to name/email for easy display without extra reads"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["direct", "group"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Optional name for group chats"
+        },
+        "updatedAt": {
+          "type": "string"
+        }
+      },
+      "required": ["participants", "participantDetails", "type", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single message in a conversation",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["senderId", "senderName", "text", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User specific settings and preferences",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "uid": { "type": "string" },
+        "role": { "type": "string", "enum": ["member", "leader"] },
+        "notifyMessages": { "type": "boolean" },
+        "notifyJobAssigned": { "type": "boolean" },
+        "notifyOrderStatus": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": []
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Team announcement",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["authorId", "authorName", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and settings"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Team announcements feed"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Stores conversation metadata"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Stores individual messages"
+    }
+  }
+}
